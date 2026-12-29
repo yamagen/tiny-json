@@ -75,7 +75,6 @@ make clean
 - Raw UTF-8 byte sequences are not validated.
 - Numeric conversion uses `strtod()` and is subject to locale and floating-point range limitations.
 - JSON nesting through the value parser is limited to 128 levels.
-- Non-fatal error handling in the object handler is under development.
 
 ## Version
 

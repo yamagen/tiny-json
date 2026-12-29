@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <assert.h>
 
 #include "../src/json-object-handler.h"
 
@@ -21,6 +22,54 @@ static void check_raw(const char *input, const char *key,
   free(actual);
   exit(EXIT_FAILURE);
 }
+
+static void test_invalid_type(void) {
+  char buf[64];
+  int n;
+
+  assert(json_get_string("{\"x\":123}", "x",
+                         buf, sizeof buf) == -1);
+
+  assert(json_get_int("{\"x\":\"123\"}", "x", &n) == -1);
+  assert(json_get_int("{\"x\":null}", "x", &n) == -1);
+  assert(json_get_int("{\"x\":1.5}", "x", &n) == -1);
+  assert(json_get_int("{\"x\":1e100}", "x", &n) == -1);
+
+  assert(json_get_string("{\"x\":\"abc\"}", "x",
+                         buf, 3) == -1);
+
+  puts("invalid type and range test OK");
+}
+
+static void test_invalid_input(void) {
+  const char *invalid[] = {
+    "",
+    "{",
+    "[]",
+    "{\"x\":}",
+    "{\"x\":1,}",
+    "{\"x\":1",
+    "{\"x\":1} garbage",
+    "{\"x\":1,\"y\":}",
+    "{\"x\":\"abc\",\"y\":}",
+    NULL
+  };
+
+  char buf[64];
+  int n;
+
+  for (size_t i = 0; invalid[i] != NULL; i++) {
+    assert(json_get_string(invalid[i], "x",
+                           buf, sizeof buf) == -1);
+
+    assert(json_get_int(invalid[i], "x", &n) == -1);
+
+    assert(json_get_raw(invalid[i], "x") == NULL);
+  }
+
+  puts("invalid input test OK");
+}
+
 
 int main(void) {
   const char *input = "{"
@@ -73,6 +122,10 @@ int main(void) {
     free(large);
     free(expected);
   }
+
+
+  test_invalid_input();
+  test_invalid_type();
 
   puts("json-object-handler OK");
 

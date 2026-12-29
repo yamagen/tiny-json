@@ -66,7 +66,7 @@ A separately installed shared or static library is not currently required.
 
 ## Remaining Tasks
 
-- [ ] Adapt json-object-handler to non-fatal error handling
+- [x] Adapt json-object-handler to non-fatal error handling
 - [ ] Add allocation failure injection tests
 - [ ] Review locale dependence of numeric conversion
 - [ ] Review nesting limits for direct array and object parser calls

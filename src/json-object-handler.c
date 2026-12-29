@@ -1,173 +1,162 @@
 // Drive/github/jcos2/src/json-object-handler.c
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "json-object-handler.h"
 #include "tiny-json.h"
 
-int json_get_string(const char *input, const char *key, char *value,
-                    size_t size);
-int json_get_int(const char *input, const char *key, int *value);
-
-int json_get_string(const char *input, const char *key, char *value,
-                    size_t size) {
-
+static int json_find_value(const char *input,
+                           const char *key,
+                           size_t *start,
+                           size_t *length) {
   tjson_t json;
+  bool found = false;
 
-  tjson_init(&json, "-", input);
-  tjson_skip_ws(&json);
-  tjson_expect(&json, '{');
-
-  for (;;) {
-    char *name;
-
-    tjson_skip_ws(&json);
-
-    if (tjson_peek(&json) == '}')
-      break;
-
-    name = tjson_parse_string(&json);
-
-    tjson_skip_ws(&json);
-    tjson_expect(&json, ':');
-    tjson_skip_ws(&json);
-
-    if (strcmp(name, key) == 0) {
-      char *s = tjson_parse_string(&json);
-      size_t len = strlen(s);
-
-      free(name);
-
-      if (len >= size) {
-        free(s);
-        return -1;
-      }
-
-      memcpy(value, s, len + 1);
-      free(s);
-      return 0;
-    }
-
-    free(name);
-    tjson_skip_value(&json);
-
-    tjson_skip_ws(&json);
-
-    if (tjson_peek(&json) == ',') {
-      tjson_expect(&json, ',');
-      continue;
-    }
-
-    if (tjson_peek(&json) == '}')
-      break;
-
+  if (input == NULL || key == NULL)
     return -1;
-  }
 
-  return -1;
-}
+  tjson_init_safe(&json, "-", input);
 
-int json_get_int(const char *input, const char *key, int *value) {
-
-  tjson_t json;
-
-  tjson_init(&json, "-", input);
-  tjson_skip_ws(&json);
-  tjson_expect(&json, '{');
-
-  for (;;) {
-    char *name;
-
-    tjson_skip_ws(&json);
-
-    if (tjson_peek(&json) == '}')
-      break;
-
-    name = tjson_parse_string(&json);
-
-    tjson_skip_ws(&json);
-    tjson_expect(&json, ':');
-    tjson_skip_ws(&json);
-
-    if (strcmp(name, key) == 0) {
-      double n = tjson_parse_number(&json);
-
-      free(name);
-      *value = (int)n;
-      return 0;
-    }
-
-    free(name);
-    tjson_skip_value(&json);
-
-    tjson_skip_ws(&json);
-
-    if (tjson_peek(&json) == ',') {
-      tjson_expect(&json, ',');
-      continue;
-    }
-
-    if (tjson_peek(&json) == '}')
-      break;
-
+  if (tjson_peek(&json) != '{')
     return -1;
-  }
 
-  return -1;
-}
+  if (!tjson_validate(&json))
+    return -1;
 
-char *json_get_raw(const char *input, const char *key) {
-  tjson_t json;
-
-  tjson_init(&json, "-", input);
-  tjson_skip_ws(&json);
+  tjson_init_safe(&json, "-", input);
   tjson_expect(&json, '{');
 
-  for (;;) {
+  while (!tjson_failed(&json)) {
     char *name;
-    size_t start;
-    size_t len;
-    int match;
-
-    tjson_skip_ws(&json);
+    bool match;
+    size_t pos;
 
     if (tjson_peek(&json) == '}')
       break;
 
     name = tjson_parse_string(&json);
+
+    if (name == NULL)
+      return -1;
+
     match = strcmp(name, key) == 0;
     free(name);
 
     tjson_expect(&json, ':');
     tjson_skip_ws(&json);
 
-    start = json.pos;
+    pos = json.pos;
+
     tjson_skip_value(&json);
-    len = json.pos - start;
 
-    if (match) {
-      char *value = malloc(len + 1);
+    if (tjson_failed(&json))
+      return -1;
 
-      if (value == NULL)
-        return NULL;
-
-      memcpy(value, input + start, len);
-      value[len] = '\0';
-
-      return value;
+    if (match && !found) {
+      *start = pos;
+      *length = json.pos - pos;
+      found = true;
+      break;
     }
 
-    tjson_skip_ws(&json);
+    if (tjson_peek(&json) == '}')
+      break;
 
-    if (tjson_peek(&json) == ',') {
-      tjson_expect(&json, ',');
-      continue;
-    }
-
-    break;
+    tjson_expect(&json, ',');
   }
 
-  return NULL;
+  return found ? 0 : -1;
+}
+
+int json_get_string(const char *input,
+                    const char *key,
+                    char *value,
+                    size_t size) {
+  tjson_t json;
+  size_t start, length;
+  size_t len;
+  char *s;
+
+  if (value == NULL || size == 0)
+    return -1;
+
+  if (json_find_value(input, key,
+                      &start, &length) != 0)
+    return -1;
+
+  tjson_init_safe(&json, "-", input);
+  json.pos = start;
+
+  s = tjson_parse_string(&json);
+
+  if (s == NULL)
+    return -1;
+
+  len = strlen(s);
+
+  if (len >= size) {
+    free(s);
+    return -1;
+  }
+
+  memcpy(value, s, len + 1);
+  free(s);
+
+  return 0;
+}
+
+int json_get_int(const char *input,
+                 const char *key,
+                 int *value) {
+  tjson_t json;
+  size_t start, length;
+  double n;
+
+  if (value == NULL)
+    return -1;
+
+  if (json_find_value(input, key,
+                      &start, &length) != 0)
+    return -1;
+
+  tjson_init_safe(&json, "-", input);
+  json.pos = start;
+
+  n = tjson_parse_number(&json);
+
+  if (tjson_failed(&json))
+    return -1;
+
+  if (n < INT_MIN || n > INT_MAX)
+    return -1;
+
+  if (n != (double)(int)n)
+    return -1;
+
+  *value = (int)n;
+
+  return 0;
+}
+
+char *json_get_raw(const char *input,
+                   const char *key) {
+  size_t start, length;
+  char *value;
+
+  if (json_find_value(input, key,
+                      &start, &length) != 0)
+    return NULL;
+
+  value = malloc(length + 1);
+
+  if (value == NULL)
+    return NULL;
+
+  memcpy(value, input + start, length);
+  value[length] = '\0';
+
+  return value;
 }
 
 #ifdef TESTJSON
