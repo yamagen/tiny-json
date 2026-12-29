@@ -1,5 +1,5 @@
 tmp/
-tiny-json-test
-json-object-handler-test
+test-tiny-json
+test-json-object-handler
 *.o
 *.a
