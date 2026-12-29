@@ -1,0 +1,5 @@
+tmp/
+tiny-json-test
+json-object-handler-test
+*.o
+*.a
